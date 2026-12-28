@@ -279,6 +279,19 @@ export default async function ReservarPage({
                     ))}
                   </div>
                 </fieldset>
+                <div className="mt-6">
+                  <label htmlFor="notes" className="font-bold">
+                    Notas para la sala (opcional)
+                  </label>
+                  <textarea
+                    id="notes"
+                    name="notes"
+                    maxLength={300}
+                    rows={3}
+                    placeholder="Cumpleaños, necesito mando extra, llegamos 5 minutos tarde…"
+                    className={inputClass}
+                  />
+                </div>
                 <button
                   type="submit"
                   className="mt-6 w-full rounded-full bg-fuchsia-600 px-6 py-4 font-black text-white shadow-lg shadow-fuchsia-600/25 transition hover:bg-fuchsia-500 sm:w-auto"

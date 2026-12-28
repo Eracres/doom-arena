@@ -16,7 +16,7 @@ import { cancelBookingAction } from "@/lib/booking-actions";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Promise<{ ok?: string; error?: string }>;
+type SearchParams = Promise<{ ok?: string; error?: string; booking?: string }>;
 
 export default async function MisReservasPage({
   searchParams,
@@ -39,6 +39,7 @@ export default async function MisReservasPage({
           endsAt: bookings.endsAt,
           status: bookings.status,
           totalPriceCents: bookings.totalPriceCents,
+          notes: bookings.notes,
           stationName: stations.name,
           stationType: stations.type,
         })
@@ -48,6 +49,10 @@ export default async function MisReservasPage({
         .orderBy(desc(bookings.startsAt))
         .limit(100)
     : [];
+
+  const justCreated = params.booking
+    ? rows.find((row) => row.id === params.booking)
+    : undefined;
 
   const upcoming = rows.filter(
     (row) => row.status === "confirmed" && row.startsAt > now,
@@ -73,6 +78,9 @@ export default async function MisReservasPage({
           {formatBookingTime(row.startsAt)}–{formatBookingTime(row.endsAt)} ·{" "}
           {formatPrice(row.totalPriceCents)}
         </p>
+        {row.notes ? (
+          <p className="mt-2 text-sm text-zinc-400">📝 {row.notes}</p>
+        ) : null}
         <p
           className={
             row.status === "confirmed"
@@ -116,6 +124,18 @@ export default async function MisReservasPage({
           className="mt-6 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-emerald-200"
         >
           🎉 Reserva confirmada. ¡Nos vemos en la arena!
+          {justCreated ? (
+            <span className="mt-2 block font-bold">
+              {stationTypeIcons[justCreated.stationType]}{" "}
+              {justCreated.stationName} ·{" "}
+              <span className="capitalize">
+                {formatBookingDate(justCreated.startsAt)}
+              </span>{" "}
+              · {formatBookingTime(justCreated.startsAt)}–
+              {formatBookingTime(justCreated.endsAt)} ·{" "}
+              {formatPrice(justCreated.totalPriceCents)} (pago en sala)
+            </span>
+          ) : null}
         </p>
       ) : null}
       {params.ok === "cancelled" ? (

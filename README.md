@@ -10,9 +10,9 @@ Desplegado en https://doom-arena.vercel.app con landing pública, login con cuen
 
 Funcionalidad:
 
-- `/reservar`: disponibilidad real por estación, fecha y duración (1–4 h), horario 10:00–23:00 (Europe/Madrid), precio calculado y prevención de solapes con reservas confirmadas y bloqueos.
-- `/mis-reservas`: reservas próximas e historial, con cancelación de reservas futuras.
-- `/admin`: reservas próximas con cliente y estación, cancelación, bloqueos por estación o de toda la sala y gestión de bloqueos. Solo rol admin.
+- `/reservar`: disponibilidad real por estación, fecha y duración (1–4 h), horario 10:00–23:00 (Europe/Madrid), precio calculado, notas opcionales para la sala y prevención de solapes con reservas confirmadas y bloqueos.
+- `/mis-reservas`: confirmación con detalle tras reservar, reservas próximas e historial con notas, y cancelación de reservas futuras.
+- `/admin`: buscador y filtros de reservas por estado y fecha, cancelación, gestión completa de estaciones (crear, editar, activar/desactivar) y bloqueos por estación o de toda la sala. Solo rol admin.
 - Sin pago online por ahora: el precio se calcula y se paga en la sala.
 
 Próximas fases:
