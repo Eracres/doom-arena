@@ -124,3 +124,73 @@ export function overlaps(
 ): boolean {
   return startA < endB && endA > startB;
 }
+
+/** Precio total de una reserva en céntimos. */
+export function calculatePriceCents(
+  pricePerHourCents: number,
+  durationHours: number,
+): number {
+  return pricePerHourCents * durationHours;
+}
+
+export type BookingSlotInput = {
+  date: string;
+  startHour: number;
+  durationHours: number;
+  /** Fecha de hoy en Madrid (YYYY-MM-DD); inyectable para tests. */
+  today: string;
+};
+
+/**
+ * Valida fecha, hora y duración de una reserva. Devuelve un código de
+ * error o null si el hueco es válido (sin comprobar disponibilidad).
+ */
+export function validateBookingSlot(
+  input: BookingSlotInput,
+): "invalid-date" | "out-of-range" | "invalid-hour" | "invalid-duration" | null {
+  const { date, startHour, durationHours, today } = input;
+  if (!isValidDateString(date)) return "invalid-date";
+  if (date < today || date > addDays(today, MAX_ADVANCE_DAYS)) {
+    return "out-of-range";
+  }
+  if (
+    !Number.isInteger(startHour) ||
+    startHour < OPEN_HOUR ||
+    startHour >= CLOSE_HOUR
+  ) {
+    return "invalid-hour";
+  }
+  if (
+    !Number.isInteger(durationHours) ||
+    durationHours < 1 ||
+    durationHours > MAX_DURATION_HOURS ||
+    startHour + durationHours > CLOSE_HOUR
+  ) {
+    return "invalid-duration";
+  }
+  return null;
+}
+
+/**
+ * ¿Es este error la violación de la constraint de exclusión anti-solapes
+ * de PostgreSQL (código 23P01)? Neon/Drizzle pueden anidar la causa.
+ */
+export function isExclusionViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (typeof current === "object") {
+      const record = current as Record<string, unknown>;
+      if (record.code === "23P01") return true;
+      if (
+        typeof record.message === "string" &&
+        record.message.includes("bookings_no_overlap")
+      ) {
+        return true;
+      }
+      current = record.cause;
+    } else {
+      return false;
+    }
+  }
+  return false;
+}

@@ -15,10 +15,20 @@ Funcionalidad:
 - `/admin`: buscador y filtros de reservas por estado y fecha, cancelación, gestión completa de estaciones (crear, editar, activar/desactivar) y bloqueos por estación o de toda la sala. Solo rol admin.
 - Sin pago online por ahora: el precio se calcula y se paga en la sala.
 
-Próximas fases:
+Calidad:
 
-1. Tests automatizados.
-2. Pago online y correos de confirmación.
+- Tests unitarios con `node:test` para zona horaria, fechas, precio, solapes y validación de reservas (`npm test`, sin dependencias nuevas).
+- Constraint de exclusión anti-solapes lista para aplicar en Neon en `docs/anti-overlap-constraint.sql` (paso manual, aún no ejecutada); la server action ya traduce su error a «hueco ocupado».
+- SEO: metadatos Open Graph/Twitter, `sitemap.xml` y `robots.txt`.
+- Páginas 404 y de error en español con la estética de la sala.
+
+Roadmap restante:
+
+1. Aplicar la constraint anti-solapes en Neon y generar `package-lock.json` con el primer `npm install`.
+2. Pago online (Stripe) y correos de confirmación/recordatorio.
+3. CI en GitHub Actions (typecheck + tests + build) cuando la integración tenga permiso para workflows.
+4. Tests de integración de server actions y e2e del flujo de reserva.
+5. Panel admin: métricas de ocupación e ingresos, exportar reservas.
 
 ## Stack
 
@@ -39,7 +49,7 @@ Próximas fases:
 
 ## Desarrollo local
 
-Requisitos: Node.js 20 o superior y npm.
+Requisitos: Node.js 22.6 o superior (los tests usan `node:test` con tipos de TypeScript) y npm.
 
 ```bash
 npm install
@@ -89,6 +99,7 @@ Rutas con sesión: `/reservar` y `/mis-reservas` (cualquier cuenta) y `/admin` (
 ## Comprobaciones
 
 ```bash
+npm test
 npm run typecheck
 npm run build
 ```
