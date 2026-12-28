@@ -2,18 +2,23 @@
 
 SaaS de reservas para una sala gaming / VR construido con Next.js, TypeScript, Neon y Auth.js.
 
-Doom Arena permitirá reservar puestos de PC gaming, consolas, sesiones de realidad virtual y simuladores, con cuentas de cliente y administrador, disponibilidad sin solapes, cancelaciones y panel de gestión.
+Doom Arena permite reservar puestos de PC gaming, consolas, sesiones de realidad virtual y simuladores, con cuentas de cliente y administrador, disponibilidad sin solapes, cancelaciones y panel de gestión.
 
 ## Estado
 
-Landing pública, esquema de base de datos y login con cuentas demo.
+Desplegado en https://doom-arena.vercel.app con landing pública, login con cuentas demo, sistema de reservas y panel de administración.
+
+Funcionalidad:
+
+- `/reservar`: disponibilidad real por estación, fecha y duración (1–4 h), horario 10:00–23:00 (Europe/Madrid), precio calculado y prevención de solapes con reservas confirmadas y bloqueos.
+- `/mis-reservas`: reservas próximas e historial, con cancelación de reservas futuras.
+- `/admin`: reservas próximas con cliente y estación, cancelación, bloqueos por estación o de toda la sala y gestión de bloqueos. Solo rol admin.
+- Sin pago online por ahora: el precio se calcula y se paga en la sala.
 
 Próximas fases:
 
-1. Calendario de disponibilidad y creación de reservas.
-2. «Mis reservas» y cancelaciones.
-3. Panel de administración.
-4. Tests y despliegue.
+1. Tests automatizados.
+2. Pago online y correos de confirmación.
 
 ## Stack
 
@@ -79,7 +84,7 @@ Tras ejecutar el seed:
 
 Son cuentas públicas para enseñar la demo del portfolio. No las reutilices en un entorno real: cambia las contraseñas o borra las cuentas antes de cualquier uso serio.
 
-Rutas con sesión: `/mis-reservas` (cualquier cuenta) y `/admin` (solo rol admin). Registro en `/registro`, acceso en `/login`.
+Rutas con sesión: `/reservar` y `/mis-reservas` (cualquier cuenta) y `/admin` (solo rol admin). Registro en `/registro`, acceso en `/login`.
 
 ## Comprobaciones
 
