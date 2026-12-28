@@ -1,6 +1,6 @@
 # Doom Arena
 
-SaaS de reservas para una sala gaming / VR construido con Next.js, TypeScript y Supabase.
+SaaS de reservas para una sala gaming / VR construido con Next.js, TypeScript, Neon y Auth.js.
 
 Doom Arena permitirá reservar puestos de PC gaming, consolas, sesiones de realidad virtual y simuladores, con cuentas de cliente y administrador, disponibilidad sin solapes, cancelaciones y panel de gestión.
 
@@ -10,7 +10,7 @@ Fase inicial: base del proyecto y landing pública.
 
 Próximas fases:
 
-1. Login con Supabase y cuentas demo.
+1. Login con Auth.js y cuentas demo.
 2. Calendario de disponibilidad y creación de reservas.
 3. «Mis reservas» y cancelaciones.
 4. Panel de administración.
@@ -22,7 +22,9 @@ Próximas fases:
 - React 19
 - TypeScript
 - Tailwind CSS 4
-- Supabase
+- Neon PostgreSQL
+- Drizzle ORM
+- Auth.js
 
 ## Desarrollo local
 
@@ -35,11 +37,11 @@ npm run dev
 
 Abre http://localhost:3000 en el navegador.
 
-Copia `.env.example` a `.env.local` cuando se configure Supabase:
+Copia `.env.example` a `.env.local` cuando se configuren Neon y Auth.js:
 
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
+DATABASE_URL=
+AUTH_SECRET=
 ```
 
 ## Comprobaciones

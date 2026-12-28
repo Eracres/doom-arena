@@ -6,7 +6,7 @@ export default function LoginPage() {
       </p>
       <h1 className="mt-5 text-4xl font-black">Acceso a Doom Arena</h1>
       <p className="mt-4 leading-7 text-zinc-400">
-        El login con Supabase y las cuentas demo de cliente y administrador
+        El login con Auth.js y las cuentas demo de cliente y administrador
         llegarán en la siguiente fase.
       </p>
     </main>
