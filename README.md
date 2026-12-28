@@ -6,15 +6,14 @@ Doom Arena permitirá reservar puestos de PC gaming, consolas, sesiones de reali
 
 ## Estado
 
-Fase inicial: base del proyecto y landing pública.
+Landing pública, esquema de base de datos y login con cuentas demo.
 
 Próximas fases:
 
-1. Login con Auth.js y cuentas demo.
-2. Calendario de disponibilidad y creación de reservas.
-3. «Mis reservas» y cancelaciones.
-4. Panel de administración.
-5. Tests y despliegue.
+1. Calendario de disponibilidad y creación de reservas.
+2. «Mis reservas» y cancelaciones.
+3. Panel de administración.
+4. Tests y despliegue.
 
 ## Stack
 
@@ -24,7 +23,14 @@ Próximas fases:
 - Tailwind CSS 4
 - Neon PostgreSQL
 - Drizzle ORM
-- Auth.js
+- Auth.js (Credentials, sesión JWT, contraseñas con bcrypt)
+
+## Modelo de datos
+
+- `users`, `accounts`, `sessions`, `verificationTokens`: tablas de Auth.js, con `role` (`customer` / `admin`) y `password_hash` en `users`.
+- `stations`: puestos reservables (PC, consolas, VR, simuladores). Precios en céntimos (`price_per_hour_cents`).
+- `bookings`: reservas con estado, horario y precio total en céntimos.
+- `blocked_slots`: bloqueos de disponibilidad; sin estación = toda la sala.
 
 ## Desarrollo local
 
@@ -32,17 +38,48 @@ Requisitos: Node.js 20 o superior y npm.
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Abre http://localhost:3000 en el navegador.
+Abre http://localhost:3000 en el navegador. La landing funciona sin base de datos; el login necesita las variables siguientes.
 
-Copia `.env.example` a `.env.local` cuando se configuren Neon y Auth.js:
+### Variables de entorno
+
+En `.env.local` (nunca subas este archivo al repo):
 
 ```bash
-DATABASE_URL=
-AUTH_SECRET=
+# Consola de Neon > tu proyecto > Connect: copia la cadena de conexión.
+DATABASE_URL=postgresql://...
+# Genera un secreto con: npx auth secret  (o: openssl rand -base64 32)
+AUTH_SECRET=...
 ```
+
+### Base de datos: migraciones y seed
+
+Con `DATABASE_URL` configurada:
+
+```bash
+npm run db:generate   # genera la migración SQL desde src/db/schema.ts
+npm run db:migrate    # aplica las migraciones a Neon
+npm run db:seed       # estaciones + cuentas demo (idempotente)
+npm run db:studio     # explorador visual de Drizzle (opcional)
+```
+
+El seed se puede ejecutar varias veces sin duplicar datos: actualiza estaciones por `slug` y cuentas demo por correo.
+
+### Cuentas demo
+
+Tras ejecutar el seed:
+
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| Cliente | `cliente@doomarena.demo` | `Cliente123!` |
+| Admin | `admin@doomarena.demo` | `Admin123!` |
+
+Son cuentas públicas para enseñar la demo del portfolio. No las reutilices en un entorno real: cambia las contraseñas o borra las cuentas antes de cualquier uso serio.
+
+Rutas con sesión: `/mis-reservas` (cualquier cuenta) y `/admin` (solo rol admin). Registro en `/registro`, acceso en `/login`.
 
 ## Comprobaciones
 
