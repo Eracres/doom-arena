@@ -12,14 +12,14 @@ import {
   type StationType,
 } from "@/db/schema";
 import {
-  addDays,
+  calculatePriceCents,
   CLOSE_HOUR,
+  isExclusionViolation,
   isValidDateString,
   madridHourToUtc,
-  MAX_ADVANCE_DAYS,
-  MAX_DURATION_HOURS,
   OPEN_HOUR,
   todayInMadrid,
+  validateBookingSlot,
 } from "@/lib/booking";
 
 function textValue(formData: FormData, name: string): string {
@@ -95,20 +95,14 @@ export async function createBookingAction(formData: FormData) {
     redirect(reservarErrorUrl("config", stationId, date, durationRaw));
   }
 
-  const today = todayInMadrid();
-  const validSlot =
-    isValidDateString(date) &&
-    date >= today &&
-    date <= addDays(today, MAX_ADVANCE_DAYS) &&
-    Number.isInteger(startHour) &&
-    startHour >= OPEN_HOUR &&
-    startHour < CLOSE_HOUR &&
-    Number.isInteger(duration) &&
-    duration >= 1 &&
-    duration <= MAX_DURATION_HOURS &&
-    startHour + duration <= CLOSE_HOUR;
+  const slotError = validateBookingSlot({
+    date,
+    startHour,
+    durationHours: duration,
+    today: todayInMadrid(),
+  });
 
-  if (!stationId || !validSlot) {
+  if (!stationId || slotError) {
     redirect(reservarErrorUrl("invalid", stationId, date, durationRaw));
   }
 
@@ -135,16 +129,25 @@ export async function createBookingAction(formData: FormData) {
   }
 
   const bookingId = crypto.randomUUID();
-  await db.insert(bookings).values({
-    id: bookingId,
-    userId: session.user.id,
-    stationId: station.id,
-    startsAt,
-    endsAt,
-    status: "confirmed",
-    totalPriceCents: station.pricePerHourCents * duration,
-    notes: notes || null,
-  });
+  try {
+    await db.insert(bookings).values({
+      id: bookingId,
+      userId: session.user.id,
+      stationId: station.id,
+      startsAt,
+      endsAt,
+      status: "confirmed",
+      totalPriceCents: calculatePriceCents(station.pricePerHourCents, duration),
+      notes: notes || null,
+    });
+  } catch (error) {
+    // Si la constraint de exclusión de PostgreSQL está activa y otra
+    // reserva ganó la carrera en el mismo instante, es un solape.
+    if (isExclusionViolation(error)) {
+      redirect(reservarErrorUrl("overlap", stationId, date, durationRaw));
+    }
+    throw error;
+  }
 
   revalidatePath("/reservar");
   revalidatePath("/mis-reservas");

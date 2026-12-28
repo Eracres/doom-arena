@@ -13,10 +13,43 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL = "https://doom-arena.vercel.app";
+const DESCRIPTION =
+  "Reserva puestos PC gaming, consolas, realidad virtual y simuladores en Doom Arena. Disponibilidad en tiempo real, sin esperas.";
+
 export const metadata: Metadata = {
-  title: "Doom Arena | Sala gaming y VR",
-  description:
-    "Reserva puestos PC gaming, consolas, realidad virtual y simuladores en Doom Arena.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Doom Arena | Sala gaming y VR",
+    template: "%s | Doom Arena",
+  },
+  description: DESCRIPTION,
+  keywords: [
+    "sala gaming",
+    "realidad virtual",
+    "VR",
+    "simuladores",
+    "reservas",
+    "PC gaming",
+    "consolas",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "es_ES",
+    url: SITE_URL,
+    siteName: "Doom Arena",
+    title: "Doom Arena | Sala gaming y VR",
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary",
+    title: "Doom Arena | Sala gaming y VR",
+    description: DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
