@@ -12,28 +12,43 @@ import {
   formatPrice,
   OPEN_HOUR,
   stationTypeIcons,
+  stationTypeLabels,
   todayInMadrid,
 } from "@/lib/booking";
 import {
   adminCancelBookingAction,
   createBlockedSlotAction,
+  createStationAction,
   deleteBlockedSlotAction,
+  toggleStationAction,
+  updateStationAction,
 } from "@/lib/booking-actions";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Promise<{ ok?: string; error?: string }>;
+type SearchParams = Promise<{
+  ok?: string;
+  error?: string;
+  status?: string;
+  date?: string;
+  q?: string;
+}>;
 
 const okMessages: Record<string, string> = {
   cancelled: "Reserva cancelada correctamente.",
   blocked: "Bloqueo creado correctamente.",
   unblocked: "Bloqueo eliminado correctamente.",
+  "station-created": "Estación creada correctamente.",
+  "station-updated": "Estación actualizada correctamente.",
+  "station-toggled": "Visibilidad de la estación actualizada.",
 };
 
 const errorMessages: Record<string, string> = {
   cancel: "No se pudo cancelar esa reserva.",
   block: "Revisa la fecha y las horas del bloqueo.",
   unblock: "No se pudo eliminar ese bloqueo.",
+  station:
+    "Revisa los datos de la estación: nombre, capacidad (1–50) y precio.",
 };
 
 export default async function AdminPage({
@@ -63,6 +78,7 @@ export default async function AdminPage({
           endsAt: bookings.endsAt,
           status: bookings.status,
           totalPriceCents: bookings.totalPriceCents,
+          notes: bookings.notes,
           stationName: stations.name,
           stationType: stations.type,
           userName: users.name,
@@ -94,7 +110,15 @@ export default async function AdminPage({
 
   const stationRows = db
     ? await db
-        .select({ id: stations.id, name: stations.name, type: stations.type })
+        .select({
+          id: stations.id,
+          name: stations.name,
+          type: stations.type,
+          description: stations.description,
+          capacity: stations.capacity,
+          pricePerHourCents: stations.pricePerHourCents,
+          isActive: stations.isActive,
+        })
         .from(stations)
         .orderBy(asc(stations.type), asc(stations.name))
     : [];
@@ -102,6 +126,27 @@ export default async function AdminPage({
   const confirmedUpcoming = bookingRows.filter(
     (row) => row.status === "confirmed",
   ).length;
+
+  const statusFilter =
+    params.status === "confirmed" || params.status === "cancelled"
+      ? params.status
+      : "";
+  const dateFilter =
+    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
+      ? params.date
+      : "";
+  const queryFilter = (params.q ?? "").trim().toLowerCase().slice(0, 80);
+  const filteredBookings = bookingRows.filter((row) => {
+    if (statusFilter && row.status !== statusFilter) return false;
+    if (dateFilter && todayInMadrid(row.startsAt) !== dateFilter) return false;
+    if (queryFilter) {
+      const haystack =
+        `${row.stationName} ${row.userName ?? ""} ${row.userEmail}`.toLowerCase();
+      if (!haystack.includes(queryFilter)) return false;
+    }
+    return true;
+  });
+  const hasFilters = Boolean(statusFilter || dateFilter || queryFilter);
 
   const inputClass =
     "mt-2 w-full rounded-xl border border-white/15 bg-zinc-900 px-4 py-3 text-white outline-none transition focus:border-fuchsia-400 focus:ring-2 focus:ring-fuchsia-500/40";
@@ -143,7 +188,7 @@ export default async function AdminPage({
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
           ["📅", `${confirmedUpcoming}`, "Reservas confirmadas próximas"],
-          ["🕹️", `${stationRows.length}`, "Estaciones"],
+          ["🕹️", `${stationRows.filter((row) => row.isActive).length}/${stationRows.length}`, "Estaciones activas"],
           ["🚧", `${blockedRows.length}`, "Bloqueos próximos"],
         ].map(([icon, value, label]) => (
           <article
@@ -161,9 +206,75 @@ export default async function AdminPage({
 
       <section className="mt-10">
         <h2 className="text-2xl font-black">Reservas próximas</h2>
-        {bookingRows.length > 0 ? (
+        <form
+          method="get"
+          className="mt-4 grid gap-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6 sm:grid-cols-4"
+        >
+          <div>
+            <label htmlFor="filter-q" className="font-bold">
+              Buscar
+            </label>
+            <input
+              id="filter-q"
+              name="q"
+              type="search"
+              defaultValue={params.q ?? ""}
+              placeholder="Cliente, correo o estación"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="filter-status" className="font-bold">
+              Estado
+            </label>
+            <select
+              id="filter-status"
+              name="status"
+              defaultValue={statusFilter}
+              className={inputClass}
+            >
+              <option value="">Todos</option>
+              <option value="confirmed">Confirmadas</option>
+              <option value="cancelled">Canceladas</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filter-date" className="font-bold">
+              Fecha
+            </label>
+            <input
+              id="filter-date"
+              name="date"
+              type="date"
+              defaultValue={dateFilter}
+              className={inputClass}
+            />
+          </div>
+          <div className="flex items-end gap-2">
+            <button
+              type="submit"
+              className="rounded-full bg-fuchsia-600 px-5 py-3 font-bold text-white transition hover:bg-fuchsia-500"
+            >
+              Filtrar
+            </button>
+            {hasFilters ? (
+              <a
+                href="/admin"
+                className="rounded-full border border-white/20 px-5 py-3 font-bold text-zinc-200 transition hover:bg-white/10"
+              >
+                Limpiar
+              </a>
+            ) : null}
+          </div>
+        </form>
+        <p className="mt-3 text-sm text-zinc-500" role="status">
+          {filteredBookings.length}{" "}
+          {filteredBookings.length === 1 ? "reserva" : "reservas"}
+          {hasFilters ? " con esos filtros" : " próximas"}.
+        </p>
+        {filteredBookings.length > 0 ? (
           <div className="mt-4 grid gap-4">
-            {bookingRows.map((row) => (
+            {filteredBookings.map((row) => (
               <article
                 key={row.id}
                 className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6"
@@ -181,6 +292,9 @@ export default async function AdminPage({
                   <p className="mt-1 text-zinc-400">
                     {row.userName ?? "Sin nombre"} ({row.userEmail})
                   </p>
+                  {row.notes ? (
+                    <p className="mt-1 text-sm text-zinc-400">📝 {row.notes}</p>
+                  ) : null}
                   <p
                     className={
                       row.status === "confirmed"
@@ -207,7 +321,294 @@ export default async function AdminPage({
           </div>
         ) : (
           <p className="mt-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-zinc-400">
-            No hay reservas próximas.
+            {hasFilters
+              ? "Ninguna reserva coincide con esos filtros."
+              : "No hay reservas próximas."}
+          </p>
+        )}
+      </section>
+
+
+      <section className="mt-10">
+        <h2 className="text-2xl font-black">Estaciones</h2>
+        <p className="mt-2 leading-7 text-zinc-400">
+          Crea puestos nuevos, ajusta precios y capacidad, o desactiva una
+          estación para que deje de aparecer en reservas sin borrar su
+          historial.
+        </p>
+
+        <details className="mt-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6">
+          <summary className="cursor-pointer font-black text-fuchsia-200">
+            ➕ Nueva estación
+          </summary>
+          <form
+            action={createStationAction}
+            className="mt-5 grid gap-4 sm:grid-cols-2"
+          >
+            <div>
+              <label htmlFor="new-station-name" className="font-bold">
+                Nombre
+              </label>
+              <input
+                id="new-station-name"
+                name="name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                placeholder="PC Gaming 05"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="new-station-type" className="font-bold">
+                Tipo
+              </label>
+              <select
+                id="new-station-type"
+                name="type"
+                defaultValue="pc"
+                className={inputClass}
+              >
+                {(
+                  Object.entries(stationTypeLabels) as [
+                    keyof typeof stationTypeLabels,
+                    string,
+                  ][]
+                ).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {stationTypeIcons[value]} {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="new-station-description" className="font-bold">
+                Descripción
+              </label>
+              <input
+                id="new-station-description"
+                name="description"
+                type="text"
+                maxLength={300}
+                placeholder="Qué incluye este puesto…"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="new-station-capacity" className="font-bold">
+                Capacidad
+              </label>
+              <input
+                id="new-station-capacity"
+                name="capacity"
+                type="number"
+                min={1}
+                max={50}
+                defaultValue={1}
+                required
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="new-station-price" className="font-bold">
+                Precio por hora (€)
+              </label>
+              <input
+                id="new-station-price"
+                name="price"
+                type="number"
+                min={0}
+                max={1000}
+                step="0.50"
+                defaultValue="6.00"
+                required
+                className={inputClass}
+              />
+            </div>
+            <label className="flex items-center gap-3 font-bold sm:col-span-2">
+              <input
+                type="checkbox"
+                name="isActive"
+                defaultChecked
+                className="h-5 w-5 accent-fuchsia-500"
+              />
+              Activa y reservable
+            </label>
+            <button
+              type="submit"
+              className="rounded-full bg-fuchsia-600 px-6 py-3 font-black text-white shadow-lg shadow-fuchsia-600/25 transition hover:bg-fuchsia-500 sm:col-span-2"
+            >
+              Crear estación
+            </button>
+          </form>
+        </details>
+
+        {stationRows.length > 0 ? (
+          <div className="mt-4 grid gap-4">
+            {stationRows.map((row) => (
+              <article
+                key={row.id}
+                className="rounded-3xl border border-white/10 bg-white/[0.03] p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-xl font-black">
+                      {stationTypeIcons[row.type]} {row.name}
+                    </h3>
+                    <p className="mt-1 text-zinc-400">
+                      {stationTypeLabels[row.type]} · capacidad {row.capacity}{" "}
+                      · {formatPrice(row.pricePerHourCents)}/hora
+                    </p>
+                    <p
+                      className={
+                        row.isActive
+                          ? "mt-2 inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-bold text-emerald-300"
+                          : "mt-2 inline-block rounded-full bg-zinc-500/15 px-3 py-1 text-sm font-bold text-zinc-400"
+                      }
+                    >
+                      {row.isActive ? "Activa" : "Desactivada"}
+                    </p>
+                  </div>
+                  <form action={toggleStationAction}>
+                    <input type="hidden" name="stationId" value={row.id} />
+                    <button
+                      type="submit"
+                      className="rounded-full border border-white/20 px-5 py-2.5 font-bold text-zinc-200 transition hover:bg-white/10"
+                    >
+                      {row.isActive ? "Desactivar" : "Activar"}
+                    </button>
+                  </form>
+                </div>
+                <details className="mt-4">
+                  <summary className="cursor-pointer font-bold text-fuchsia-200">
+                    Editar estación
+                  </summary>
+                  <form
+                    action={updateStationAction}
+                    className="mt-4 grid gap-4 sm:grid-cols-2"
+                  >
+                    <input type="hidden" name="stationId" value={row.id} />
+                    <div>
+                      <label
+                        htmlFor={`station-name-${row.id}`}
+                        className="font-bold"
+                      >
+                        Nombre
+                      </label>
+                      <input
+                        id={`station-name-${row.id}`}
+                        name="name"
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        defaultValue={row.name}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`station-type-${row.id}`}
+                        className="font-bold"
+                      >
+                        Tipo
+                      </label>
+                      <select
+                        id={`station-type-${row.id}`}
+                        name="type"
+                        defaultValue={row.type}
+                        className={inputClass}
+                      >
+                        {(
+                          Object.entries(stationTypeLabels) as [
+                            keyof typeof stationTypeLabels,
+                            string,
+                          ][]
+                        ).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {stationTypeIcons[value]} {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label
+                        htmlFor={`station-description-${row.id}`}
+                        className="font-bold"
+                      >
+                        Descripción
+                      </label>
+                      <input
+                        id={`station-description-${row.id}`}
+                        name="description"
+                        type="text"
+                        maxLength={300}
+                        defaultValue={row.description}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`station-capacity-${row.id}`}
+                        className="font-bold"
+                      >
+                        Capacidad
+                      </label>
+                      <input
+                        id={`station-capacity-${row.id}`}
+                        name="capacity"
+                        type="number"
+                        min={1}
+                        max={50}
+                        defaultValue={row.capacity}
+                        required
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`station-price-${row.id}`}
+                        className="font-bold"
+                      >
+                        Precio por hora (€)
+                      </label>
+                      <input
+                        id={`station-price-${row.id}`}
+                        name="price"
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step="0.50"
+                        defaultValue={(row.pricePerHourCents / 100).toFixed(2)}
+                        required
+                        className={inputClass}
+                      />
+                    </div>
+                    <label className="flex items-center gap-3 font-bold sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        name="isActive"
+                        defaultChecked={row.isActive}
+                        className="h-5 w-5 accent-fuchsia-500"
+                      />
+                      Activa y reservable
+                    </label>
+                    <button
+                      type="submit"
+                      className="rounded-full bg-fuchsia-600 px-6 py-3 font-black text-white transition hover:bg-fuchsia-500 sm:col-span-2"
+                    >
+                      Guardar cambios
+                    </button>
+                  </form>
+                </details>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-zinc-400">
+            Todavía no hay estaciones. Crea la primera con el formulario de
+            arriba.
           </p>
         )}
       </section>

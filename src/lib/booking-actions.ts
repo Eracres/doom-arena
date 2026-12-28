@@ -5,7 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
 import { getDb, hasDatabaseUrl } from "@/db";
-import { blockedSlots, bookings, stations } from "@/db/schema";
+import {
+  blockedSlots,
+  bookings,
+  stations,
+  type StationType,
+} from "@/db/schema";
 import {
   addDays,
   CLOSE_HOUR,
@@ -80,6 +85,7 @@ export async function createBookingAction(formData: FormData) {
   const durationRaw = textValue(formData, "duration");
   const startHour = Number(textValue(formData, "startHour"));
   const duration = Number(durationRaw);
+  const notes = textValue(formData, "notes").slice(0, 300);
 
   const session = await getSession();
   if (!session?.user?.id) {
@@ -128,20 +134,22 @@ export async function createBookingAction(formData: FormData) {
     redirect(reservarErrorUrl("overlap", stationId, date, durationRaw));
   }
 
+  const bookingId = crypto.randomUUID();
   await db.insert(bookings).values({
-    id: crypto.randomUUID(),
+    id: bookingId,
     userId: session.user.id,
     stationId: station.id,
     startsAt,
     endsAt,
     status: "confirmed",
     totalPriceCents: station.pricePerHourCents * duration,
+    notes: notes || null,
   });
 
   revalidatePath("/reservar");
   revalidatePath("/mis-reservas");
   revalidatePath("/admin");
-  redirect("/mis-reservas?ok=created");
+  redirect(`/mis-reservas?ok=created&booking=${bookingId}`);
 }
 
 export async function cancelBookingAction(formData: FormData) {
@@ -284,4 +292,116 @@ export async function deleteBlockedSlotAction(formData: FormData) {
   revalidatePath("/reservar");
   revalidatePath("/admin");
   redirect("/admin?ok=unblocked");
+}
+
+const stationTypes: StationType[] = ["pc", "console", "vr", "simulator"];
+
+function parseStationForm(formData: FormData) {
+  const name = textValue(formData, "name").slice(0, 80);
+  const typeRaw = textValue(formData, "type");
+  const type = stationTypes.find((value) => value === typeRaw);
+  const description = textValue(formData, "description").slice(0, 300);
+  const capacity = Number(textValue(formData, "capacity"));
+  const priceEuros = Number(textValue(formData, "price").replace(",", "."));
+  const pricePerHourCents = Math.round(priceEuros * 100);
+  const isActive = textValue(formData, "isActive") === "on";
+
+  const valid =
+    name.length >= 2 &&
+    type !== undefined &&
+    Number.isInteger(capacity) &&
+    capacity >= 1 &&
+    capacity <= 50 &&
+    Number.isFinite(priceEuros) &&
+    pricePerHourCents >= 0 &&
+    pricePerHourCents <= 100_000;
+
+  return valid && type
+    ? { name, type, description, capacity, pricePerHourCents, isActive }
+    : null;
+}
+
+function slugify(name: string): string {
+  const slug = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return slug || "estacion";
+}
+
+export async function createStationAction(formData: FormData) {
+  await requireAdmin();
+  const data = parseStationForm(formData);
+  if (!data || !hasDatabaseUrl()) {
+    redirect("/admin?error=station");
+  }
+
+  const db = getDb();
+  const existing = await db.select({ slug: stations.slug }).from(stations);
+  const taken = new Set(existing.map((row) => row.slug));
+  const baseSlug = slugify(data.name);
+  let slug = baseSlug;
+  let suffix = 2;
+  while (taken.has(slug)) {
+    slug = `${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+
+  await db.insert(stations).values({
+    id: crypto.randomUUID(),
+    slug,
+    ...data,
+  });
+
+  revalidatePath("/reservar");
+  revalidatePath("/admin");
+  redirect("/admin?ok=station-created");
+}
+
+export async function updateStationAction(formData: FormData) {
+  await requireAdmin();
+  const stationId = textValue(formData, "stationId");
+  const data = parseStationForm(formData);
+  if (!stationId || !data || !hasDatabaseUrl()) {
+    redirect("/admin?error=station");
+  }
+
+  await getDb()
+    .update(stations)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(stations.id, stationId));
+
+  revalidatePath("/reservar");
+  revalidatePath("/admin");
+  redirect("/admin?ok=station-updated");
+}
+
+export async function toggleStationAction(formData: FormData) {
+  await requireAdmin();
+  const stationId = textValue(formData, "stationId");
+  if (!stationId || !hasDatabaseUrl()) {
+    redirect("/admin?error=station");
+  }
+
+  const db = getDb();
+  const [station] = await db
+    .select({ isActive: stations.isActive })
+    .from(stations)
+    .where(eq(stations.id, stationId))
+    .limit(1);
+  if (!station) {
+    redirect("/admin?error=station");
+  }
+
+  await db
+    .update(stations)
+    .set({ isActive: !station.isActive, updatedAt: new Date() })
+    .where(eq(stations.id, stationId));
+
+  revalidatePath("/reservar");
+  revalidatePath("/admin");
+  redirect("/admin?ok=station-toggled");
 }
