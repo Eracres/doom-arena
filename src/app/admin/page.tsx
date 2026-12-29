@@ -1,4 +1,4 @@
-import { asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lt } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
 import { getDb, hasDatabaseUrl } from "@/db";
@@ -12,9 +12,11 @@ import {
   formatPrice,
   OPEN_HOUR,
   stationTypeIcons,
+  madridHourToUtc,
   stationTypeLabels,
   todayInMadrid,
 } from "@/lib/booking";
+import { computeAdminMetrics } from "@/lib/metrics";
 import {
   adminCancelBookingAction,
   createBlockedSlotAction,
@@ -123,6 +125,32 @@ export default async function AdminPage({
         .orderBy(asc(stations.type), asc(stations.name))
     : [];
 
+  const metricRows = db
+    ? await db
+        .select({
+          startsAt: bookings.startsAt,
+          endsAt: bookings.endsAt,
+          status: bookings.status,
+          totalPriceCents: bookings.totalPriceCents,
+          stationName: stations.name,
+          stationType: stations.type,
+        })
+        .from(bookings)
+        .innerJoin(stations, eq(bookings.stationId, stations.id))
+        .where(
+          and(
+            gte(bookings.startsAt, madridHourToUtc(addDays(today, -29), 0)),
+            lt(bookings.startsAt, madridHourToUtc(addDays(today, 7), 0)),
+          ),
+        )
+    : [];
+  const metrics = computeAdminMetrics(metricRows, today);
+  const maxNext7 = Math.max(1, ...metrics.next7Days.map((day) => day.bookings));
+  const percent = new Intl.NumberFormat("es-ES", {
+    style: "percent",
+    maximumFractionDigits: 0,
+  });
+
   const confirmedUpcoming = bookingRows.filter(
     (row) => row.status === "confirmed",
   ).length;
@@ -203,6 +231,144 @@ export default async function AdminPage({
           </article>
         ))}
       </div>
+
+      <section className="mt-10" aria-labelledby="metrics-title">
+        <h2 id="metrics-title" className="text-2xl font-black">
+          Métricas
+        </h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {[
+            ["Hoy", metrics.today],
+            ["Últimos 7 días", metrics.week],
+            ["Este mes", metrics.month],
+          ].map(([label, value]) => {
+            const period = value as typeof metrics.today;
+            return (
+              <article
+                key={label as string}
+                className="rounded-3xl border border-white/10 bg-white/[0.03] p-6"
+              >
+                <h3 className="font-bold text-zinc-400">{label as string}</h3>
+                <p className="mt-2 text-3xl font-black">
+                  {period.bookings}{" "}
+                  <span className="text-base font-bold text-zinc-400">
+                    reservas
+                  </span>
+                </p>
+                <p className="mt-1 font-bold text-emerald-300">
+                  {formatPrice(period.revenueCents)} estimados
+                </p>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <article className="rounded-3xl border border-white/10 bg-white/[0.03] p-6">
+            <h3 className="font-black">Próximos 7 días</h3>
+            <div
+              className="mt-4 flex h-36 items-end gap-2"
+              role="img"
+              aria-label={metrics.next7Days
+                .map((day) => `${day.date}: ${day.bookings} reservas`)
+                .join(", ")}
+            >
+              {metrics.next7Days.map((day) => (
+                <div
+                  key={day.date}
+                  className="flex flex-1 flex-col items-center gap-2"
+                >
+                  <span className="text-sm font-bold">{day.bookings}</span>
+                  <div
+                    className="w-full rounded-t-xl bg-fuchsia-500/80"
+                    style={{
+                      height: `${Math.max(6, (day.bookings / maxNext7) * 96)}px`,
+                    }}
+                  />
+                  <span className="text-xs capitalize text-zinc-400">
+                    {new Intl.DateTimeFormat("es-ES", {
+                      weekday: "short",
+                      timeZone: "Europe/Madrid",
+                    }).format(new Date(`${day.date}T12:00:00Z`))}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <ul className="sr-only">
+              {metrics.next7Days.map((day) => (
+                <li key={day.date}>
+                  {day.date}: {day.bookings} reservas,{" "}
+                  {formatPrice(day.revenueCents)}
+                </li>
+              ))}
+            </ul>
+          </article>
+
+          <article className="rounded-3xl border border-white/10 bg-white/[0.03] p-6">
+            <h3 className="font-black">Últimos 30 días</h3>
+            <p className="mt-3 text-zinc-300">
+              Cancelaciones:{" "}
+              <strong>
+                {metrics.cancellations30d} (
+                {percent.format(metrics.cancellationRate30d)})
+              </strong>
+            </p>
+            <p className="mt-2 text-zinc-300">
+              Horas punta:{" "}
+              <strong>
+                {metrics.peakHours.length > 0
+                  ? metrics.peakHours
+                      .map(
+                        (peak) =>
+                          `${String(peak.hour).padStart(2, "0")}:00 (${peak.bookings})`,
+                      )
+                      .join(" · ")
+                  : "sin datos todavía"}
+              </strong>
+            </p>
+            {metrics.byType.length > 0 ? (
+              <ul className="mt-4 grid gap-2">
+                {metrics.byType.map((zone) => (
+                  <li
+                    key={zone.type}
+                    className="flex justify-between gap-4 text-zinc-300"
+                  >
+                    <span>
+                      {stationTypeIcons[zone.type]}{" "}
+                      {stationTypeLabels[zone.type]}
+                    </span>
+                    <strong>
+                      {zone.hours} h · {zone.bookings} reservas
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-zinc-400">
+                Aún no hay reservas para calcular la ocupación por zona.
+              </p>
+            )}
+            {metrics.topStations.length > 0 ? (
+              <>
+                <h4 className="mt-5 font-black">Estaciones más usadas</h4>
+                <ul className="mt-2 grid gap-2">
+                  {metrics.topStations.map((station) => (
+                    <li
+                      key={station.name}
+                      className="flex justify-between gap-4 text-zinc-300"
+                    >
+                      <span>{station.name}</span>
+                      <strong>
+                        {station.hours} h · {station.bookings}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </article>
+        </div>
+      </section>
 
       <section className="mt-10">
         <h2 className="text-2xl font-black">Reservas próximas</h2>

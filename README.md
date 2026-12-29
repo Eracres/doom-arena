@@ -12,7 +12,7 @@ Funcionalidad:
 
 - `/reservar`: disponibilidad real por estación, fecha y duración (1–4 h), horario 10:00–23:00 (Europe/Madrid), precio calculado, notas opcionales para la sala y prevención de solapes con reservas confirmadas y bloqueos.
 - `/mis-reservas`: confirmación con detalle tras reservar, reservas próximas e historial con notas, y cancelación de reservas futuras.
-- `/admin`: buscador y filtros de reservas por estado y fecha, cancelación, gestión completa de estaciones (crear, editar, activar/desactivar) y bloqueos por estación o de toda la sala. Solo rol admin.
+- `/admin`: métricas (reservas e ingresos de hoy/semana/mes, ocupación por zona y estación, horas punta, cancelaciones y gráfico de próximos 7 días), buscador y filtros de reservas por estado y fecha, cancelación, gestión completa de estaciones (crear, editar, activar/desactivar) y bloqueos por estación o de toda la sala. Solo rol admin.
 - Sin pago online por ahora: el precio se calcula y se paga en la sala.
 
 Calidad:
@@ -28,7 +28,7 @@ Roadmap restante:
 2. Pago online (Stripe) y correos de confirmación/recordatorio.
 3. CI en GitHub Actions (typecheck + tests + build) cuando la integración tenga permiso para workflows.
 4. Tests de integración de server actions y e2e del flujo de reserva.
-5. Panel admin: métricas de ocupación e ingresos, exportar reservas.
+5. Panel admin: exportar reservas.
 
 ## Stack
 
